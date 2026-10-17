@@ -16,7 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import au.edu.jcu.assessment.utilityapp.ui.theme.MobileTech_UtilityAppTheme
+import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,20 +37,53 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Preview(showBackground = true)
+// ==========================================
+// Previews
+// ==========================================
+
+@Preview(showBackground = true, showSystemUi = true)
 @Composable
-fun UtilityAppPreview() {
+fun WeatherScreenPreview() {
     MobileTech_UtilityAppTheme {
-        UtilityApp()
+        // Provides dummy (fake) status for direct preview of the main interface
+        UtilityScreen(
+            uiState = WeatherUiState(
+                city = "Singapore",
+                weatherData = WeatherData(
+                    temperature = "28°C",
+                    condition = "Partly Cloudy ⛅",
+                    windSpeed = "12 km/h",
+                    humidity = "75%"
+                )
+            )
+        )
     }
 }
 
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+fun SettingsScreenPreview() {
+    MobileTech_UtilityAppTheme {
+        // Provides a dummy (fake) state for directly previewing the settings page
+        SettingsScreen(
+            uiState = WeatherUiState(city = "Cairns", isCelsius = true),
+            onCityChange = {},
+            onUnitToggle = {}
+        )
+    }
+}
+
+// ==========================================
+// App UI
+// ==========================================
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UtilityApp() {
+fun UtilityApp(viewModel: WeatherViewModel = koinViewModel()) {
     var selectedTab by remember { mutableStateOf("Utility") }
-    var isCelsius by remember { mutableStateOf(true) }
-    var selectedCity by remember { mutableStateOf("Singapore") }
+
+    // Listen for state changes in the ViewModel
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -79,12 +114,11 @@ fun UtilityApp() {
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
             when (selectedTab) {
-                "Utility" -> UtilityScreen(city = selectedCity, isCelsius = isCelsius)
+                "Utility" -> UtilityScreen(uiState = uiState)
                 "Settings" -> SettingsScreen(
-                    currentCity = selectedCity,
-                    onCityChange = { selectedCity = it },
-                    isCelsius = isCelsius,
-                    onUnitToggle = { isCelsius = it }
+                    uiState = uiState,
+                    onCityChange = { viewModel.updateCity(it) },
+                    onUnitToggle = { viewModel.toggleUnit(it) }
                 )
             }
         }
@@ -92,7 +126,7 @@ fun UtilityApp() {
 }
 
 @Composable
-fun UtilityScreen(city: String, isCelsius: Boolean) {
+fun UtilityScreen(uiState: WeatherUiState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -103,7 +137,7 @@ fun UtilityScreen(city: String, isCelsius: Boolean) {
         Spacer(modifier = Modifier.height(32.dp))
 
         Text(
-            text = city,
+            text = uiState.city,
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -125,9 +159,8 @@ fun UtilityScreen(city: String, isCelsius: Boolean) {
             ) {
                 Text(text = "Current Weather", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
-                val tempText = if (isCelsius) "28°C" else "82°F"
-                Text(text = tempText, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                Text(text = "Partly Cloudy ⛅", fontSize = 20.sp)
+                Text(text = uiState.weatherData.temperature, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                Text(text = uiState.weatherData.condition, fontSize = 20.sp)
             }
         }
 
@@ -140,13 +173,13 @@ fun UtilityScreen(city: String, isCelsius: Boolean) {
             ElevatedCard(modifier = Modifier.weight(1f).padding(8.dp)) {
                 Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Wind Speed", fontSize = 14.sp)
-                    Text("12 km/h", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(uiState.weatherData.windSpeed, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
             ElevatedCard(modifier = Modifier.weight(1f).padding(8.dp)) {
                 Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Humidity", fontSize = 14.sp)
-                    Text("75%", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(uiState.weatherData.humidity, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
         }
@@ -155,9 +188,8 @@ fun UtilityScreen(city: String, isCelsius: Boolean) {
 
 @Composable
 fun SettingsScreen(
-    currentCity: String,
+    uiState: WeatherUiState,
     onCityChange: (String) -> Unit,
-    isCelsius: Boolean,
     onUnitToggle: (Boolean) -> Unit
 ) {
     Column(
@@ -177,7 +209,7 @@ fun SettingsScreen(
         ) {
             Text("Temperature Unit (°C)", fontSize = 18.sp)
             Switch(
-                checked = isCelsius,
+                checked = uiState.isCelsius,
                 onCheckedChange = { onUnitToggle(it) }
             )
         }
@@ -194,7 +226,7 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(
-                    selected = (city == currentCity),
+                    selected = (city == uiState.city),
                     onClick = { onCityChange(city) }
                 )
                 Text(text = city, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
